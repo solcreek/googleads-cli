@@ -4,10 +4,12 @@ Reads Google Ads accounts from a shell or an AI agent: campaigns, performance,
 search terms and any GAQL query, with `--json` on every command and a `describe`
 command that prints the whole surface as JSON. It changes nothing.
 
-## Build
+An independent project, not affiliated with, endorsed by, or supported by Google.
+
+## Install
 
 ```sh
-go build -o googleads-cli .
+go install github.com/solcreek/googleads-cli@latest   # needs Go 1.26 or later
 ```
 
 ## Sign in
@@ -62,6 +64,7 @@ and ratios of them, never a judgement. What to do about them is the caller's.
 ## Develop
 
 ```sh
+make build    # ./googleads-cli
 make test     # the tests: they run the binary against a stand-in for Google
 make cover    # the same, and how much of the code they cover (CI asks for 95%)
 make lint
@@ -73,3 +76,7 @@ check every built-in query and every made-up answer against it. To move to anoth
 version of the API, update the client
 (`github.com/solcreek/terraform-provider-googleads/googleads`) and the version in
 the `Makefile`, and run `make fields`.
+
+## License
+
+[MIT](LICENSE)
