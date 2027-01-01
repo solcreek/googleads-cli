@@ -37,6 +37,8 @@ googleads-cli campaign list
 googleads-cli report --by network --during LAST_7_DAYS
 googleads-cli report --by campaign,date --since 2026-01-01 --until 2026-01-31 --limit 0 --json
 googleads-cli search-terms --limit 20
+googleads-cli recommendation list
+googleads-cli keyword-ideas --url https://example.com
 googleads-cli query "SELECT campaign.id, campaign.name FROM campaign"
 googleads-cli query - --json < query.gaql
 ```
@@ -49,9 +51,11 @@ googleads-cli query - --json < query.gaql
 - `--json` names the queries that were sent, as a start for your own.
 - Search terms of Smart campaigns come without conversions, which are then `null`
   and not 0.
+- `recommendation list` has Google's own advice and estimates, in whole weeks. Google
+  often advises to spend more; nothing here applies any of it.
 
 A query costs one operation of the daily quota however many rows it returns;
-`search-terms` sends three. Explorer access has 2,880 a day.
+`search-terms` sends three and `recommendation list` two. Explorer access has 2,880 a day.
 
 [AGENTS.md](AGENTS.md) is the context to give an agent.
 

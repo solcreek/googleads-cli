@@ -14,8 +14,9 @@ import (
 	"testing"
 )
 
-// fakeAds answers a query by the resource in its FROM clause. It refuses to
-// answer with something that Google would not send (testdata/fields.json).
+// fakeAds answers a query by the resource in its FROM clause, and a request for
+// keyword ideas with the answer named ideas. It refuses to answer a query with
+// something that Google would not send (testdata/fields.json).
 type fakeAds struct {
 	t       *testing.T
 	answers map[string]answer
@@ -31,7 +32,7 @@ type answer struct {
 }
 
 type request struct {
-	path, login, agent, query string
+	path, login, agent, query, body string
 }
 
 var queryPattern = regexp.MustCompile(`(?is)^SELECT (.+?) FROM (\w+)(.*)$`)
@@ -40,7 +41,7 @@ func newFake(t *testing.T, answers map[string]answer) *fakeAds {
 	t.Helper()
 	f := &fakeAds{t: t, answers: answers}
 	for from, a := range answers {
-		if a.status == 0 {
+		if a.status == 0 && from != "ideas" {
 			checkAnswer(t, from, a.body)
 		}
 	}
@@ -55,16 +56,19 @@ func (f *fakeAds) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	b, _ := io.ReadAll(r.Body)
 	_ = json.Unmarshal(b, &in)
 	f.mu.Lock()
-	f.requests = append(f.requests, request{r.URL.Path, r.Header.Get("login-customer-id"), r.Header.Get("User-Agent"), in.Query})
+	f.requests = append(f.requests, request{r.URL.Path, r.Header.Get("login-customer-id"), r.Header.Get("User-Agent"), in.Query, string(b)})
 	f.mu.Unlock()
-	m := queryPattern.FindStringSubmatch(in.Query)
-	if m == nil {
-		f.t.Errorf("not a query: %q", in.Query)
-		return
+	a, ok := f.answers["ideas"]
+	if !strings.HasSuffix(r.URL.Path, "/recommendations:generate") {
+		m := queryPattern.FindStringSubmatch(in.Query)
+		if m == nil {
+			f.t.Errorf("not a query: %q", in.Query)
+			return
+		}
+		a, ok = f.answers[m[2]]
 	}
-	a, ok := f.answers[m[2]]
 	if !ok {
-		a = answer{body: `{"results":[]}`}
+		a = answer{body: `{}`}
 	}
 	if a.status != 0 {
 		w.WriteHeader(a.status)
@@ -150,6 +154,10 @@ func wrongValues(t *testing.T, from, body string) (wrong []string) {
 	var walk func(path string, v any)
 	walk = func(path string, v any) {
 		if object, ok := v.(map[string]any); ok {
+			// The reference does not list what is inside a message.
+			if path != "" && strings.Contains(path, ".") && fieldType(t, from, path) == "MESSAGE" {
+				return
+			}
 			for k, inner := range object {
 				walk(strings.TrimPrefix(path+"."+snake(k), "."), inner)
 			}
