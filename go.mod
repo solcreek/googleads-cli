@@ -37,5 +37,5 @@ require (
 
 require (
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
-	github.com/solcreek/terraform-provider-googleads v0.1.1-0.20270101205905-8e8b6e40846a
+	github.com/solcreek/terraform-provider-googleads v0.1.1-0.20270101211426-80df4cdf7558
 )
