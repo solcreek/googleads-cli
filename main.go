@@ -19,7 +19,7 @@ import (
 
 const name = "googleads-cli"
 
-var version = "0.1.0" // set by -ldflags "-X main.version=..." at release
+var version = "0.2.0" // set by -ldflags "-X main.version=..." at release
 
 // Every exit code, in help and in `describe`. Add to it; never reuse one.
 // 4 is busy in our other tools, and nothing here takes a lock.
@@ -72,7 +72,7 @@ func newRoot() *cobra.Command {
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return usageError{err} })
 	root.SetHelpTemplate(root.HelpTemplate() + "\n" + exitHelp + "\nRun '" + name + " describe' for every command as JSON.\n")
 
-	root.AddCommand(newCampaign(), newReport(), newSearchTerms(), newQuery(), &cobra.Command{
+	root.AddCommand(newCampaign(), newReport(), newSearchTerms(), newRecommendation(), newKeywordIdeas(), newQuery(), &cobra.Command{
 		Use:     "describe",
 		Short:   "Print every command, flag and exit code as JSON",
 		Example: "  " + name + " describe",
@@ -213,7 +213,7 @@ func describe(c *cobra.Command) map[string]any {
 		case "uint":
 			kind = "integer"
 		}
-		if kind != "boolean" && f.DefValue != "" {
+		if kind != "boolean" && f.DefValue != "" && f.DefValue != "[]" {
 			def = f.DefValue
 		}
 		flags = append(flags, map[string]any{

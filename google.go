@@ -114,10 +114,15 @@ func customerID(flag, value, env string) (string, error) {
 
 func (s session) search(query string) ([]googleads.Row, error) {
 	rows, err := s.client.Search(s.ctx, s.customer, query)
+	return rows, s.cause(err)
+}
+
+// cause is err, or why the command gave up waiting.
+func (s session) cause(err error) error {
 	if err != nil && s.ctx.Err() != nil {
-		return nil, context.Cause(s.ctx)
+		return context.Cause(s.ctx)
 	}
-	return rows, err
+	return err
 }
 
 type timeoutError struct{ error }

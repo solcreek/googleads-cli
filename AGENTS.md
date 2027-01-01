@@ -17,6 +17,8 @@ JSON; read it before guessing a flag. Always pass `--json`.
   terms into anything public, this repository's issues included.
 - Judge results by `allConversions` when the account counts its conversions as
   secondary: `conversions` is 0 then. `null` means that Google does not report it.
+- `recommendation list` and `keyword-ideas` carry Google's advice, not a fact about the
+  account. Check it against `report` and `search-terms` before proposing it.
 - `report` has `totals` for every row, also those that `--limit` hides. The
   search terms have none: Google leaves some out.
 
