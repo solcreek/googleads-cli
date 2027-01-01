@@ -69,7 +69,7 @@ func keywordSeed(site string, words []string) (googleads.Object, error) {
 	seed := googleads.Object{}
 	if site != "" {
 		u, err := url.Parse(site)
-		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" {
 			return nil, fmt.Errorf("--url takes an address such as https://example.com, got %q", site)
 		}
 		seed["urlSeed"] = site

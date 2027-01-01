@@ -140,7 +140,7 @@ func TestUsageErrors(t *testing.T) {
 		{"report", "--customer-id", "123"}, {"report", "--customer-id", "1234567890/x"}, {"report", "--login-customer-id", "12-34567890"},
 		{"report", "--impersonate", "a/b@example.com"}, {"report", "--timeout", "1.5"}, {"search-terms", "--since", "x"}, {"report", "--limit", "99999999999999999999"},
 		{"recommendation", "list", "--type", "KEYWORD') OR"}, {"recommendation", "list", "--type", ""}, {"recommendation", "nope"},
-		{"keyword-ideas"}, {"keyword-ideas", "--url", "example.com"}, {"keyword-ideas", "--url", "ftp://example.com"}, {"keyword-ideas", "--url", "https://"},
+		{"keyword-ideas"}, {"keyword-ideas", "--url", "example.com"}, {"keyword-ideas", "--url", "ftp://example.com"}, {"keyword-ideas", "--url", "https://"}, {"keyword-ideas", "--url", "https://:443"},
 		{"keyword-ideas", "--keyword", " "}, {"keyword-ideas", "--keyword", "shoes", "--keyword", "a\x07"},
 	}
 	for _, c := range commands {
