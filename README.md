@@ -1,0 +1,75 @@
+# googleads-cli
+
+Reads Google Ads accounts from a shell or an AI agent: campaigns, performance,
+search terms and any GAQL query, with `--json` on every command and a `describe`
+command that prints the whole surface as JSON. It changes nothing.
+
+## Build
+
+```sh
+go build -o googleads-cli .
+```
+
+## Sign in
+
+There is no developer token: since September 2026, access belongs to the Google
+Cloud project of the credentials. That project needs the Google Ads API enabled,
+and the user or service account needs access to the Google Ads account (Admin >
+Access and security; read-only is enough).
+
+```sh
+gcloud auth application-default login
+export GOOGLE_ADS_CUSTOMER_ID=123-456-7890
+export GOOGLE_ADS_IMPERSONATE_SERVICE_ACCOUNT=ads-read@my-project.iam.gserviceaccount.com
+```
+
+Impersonation needs no key: your own credentials need the role Service Account
+Token Creator on the service account. `googleads-cli --help` lists the other ways
+to sign in. The variables are those of the
+[OpenTofu and Terraform provider](https://github.com/solcreek/terraform-provider-googleads).
+
+## Use
+
+```sh
+googleads-cli campaign list
+googleads-cli report --by network --during LAST_7_DAYS
+googleads-cli report --by campaign,date --since 2026-01-01 --until 2026-01-31 --limit 0 --json
+googleads-cli search-terms --limit 20
+googleads-cli query "SELECT campaign.id, campaign.name FROM campaign"
+googleads-cli query - --json < query.gaql
+```
+
+- Dates are in the time zone of the account, which `--json` names as `timeZone`.
+- `conversions` counts the conversion actions that bidding aims for.
+  `allConversions` counts every action, secondary ones included.
+- Money is in units of the account's currency. `query` alone prints Google's rows
+  as they are, in millionths.
+- `--json` names the queries that were sent, as a start for your own.
+- Search terms of Smart campaigns come without conversions, which are then `null`
+  and not 0.
+
+A query costs one operation of the daily quota however many rows it returns;
+`search-terms` sends three. Explorer access has 2,880 a day.
+
+[AGENTS.md](AGENTS.md) is the context to give an agent.
+
+## What belongs here
+
+googleads-cli is a generic client of Google's public API. It assumes nothing about
+an account: no names, budgets or targets. It returns Google's numbers, and sums
+and ratios of them, never a judgement. What to do about them is the caller's.
+
+## Develop
+
+```sh
+make test     # the tests: they run the binary against a stand-in for Google
+make cover    # the same, and how much of the code they cover (CI asks for 95%)
+make lint
+make fields   # refresh testdata/fields.json from Google's field reference
+```
+
+`testdata/fields.json` holds the fields and types that Google publishes. The tests
+check every built-in query and every made-up answer against it. To move to another
+version of the API, update the client
+(`github.com/solcreek/terraform-provider-googleads/googleads`) and the version in
+the `Makefile`, and run `make fields`.
