@@ -196,7 +196,7 @@ func TestReleaseBuildAsksOnlyGoogle(t *testing.T) {
 	f := newFake(t, nil)
 	env := append(f.env(), "GOOGLE_ADS_JSON_KEY_FILE_PATH=/nonexistent")
 	r := call{binary: releaseBin, env: env}.run(t, "report", "--json")
-	if r.code != exitFailed || len(f.asked()) != 0 {
+	if r.code != exitAuth || decode(t, r.out)["code"] != "AUTH" || len(f.asked()) != 0 {
 		t.Errorf("exit %d, %d requests, %q", r.code, len(f.asked()), r.out)
 	}
 }
