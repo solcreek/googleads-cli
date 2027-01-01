@@ -139,6 +139,7 @@ type failure struct {
 var errorCodes = map[string]int{
 	"USAGE":            exitUsage,
 	"AUTH":             exitAuth,
+	"ACCESS_LEVEL":     exitAuth,
 	"RATE_LIMITED":     exitRateLimited,
 	"INVALID_QUERY":    exitFailed,
 	"NETWORK":          exitFailed,
@@ -162,6 +163,8 @@ func explain(err error) failure {
 		switch {
 		case api.HTTPStatus == http.StatusTooManyRequests || about(api, "quotaError"):
 			f.Code = "RATE_LIMITED"
+		case about(api, testAccessOnly, explorerAccessOnly):
+			f.Code = "ACCESS_LEVEL"
 		case api.HTTPStatus == http.StatusUnauthorized || api.HTTPStatus == http.StatusForbidden ||
 			about(api, "authenticationError", "authorizationError"):
 			f.Code = "AUTH"
@@ -176,12 +179,12 @@ func explain(err error) failure {
 	return f
 }
 
-// about reports whether Google names an error of one of the groups, such as
-// queryError in queryError.UNRECOGNIZED_FIELD.
-func about(e *googleads.APIError, groups ...string) bool {
+// about reports whether Google names one of the errors, or an error of one of the
+// groups, such as queryError in queryError.UNRECOGNIZED_FIELD.
+func about(e *googleads.APIError, errors ...string) bool {
 	for _, d := range e.Details {
-		for _, g := range groups {
-			if strings.HasPrefix(d.Code, g+".") {
+		for _, want := range errors {
+			if d.Code == want || strings.HasPrefix(d.Code, want+".") {
 				return true
 			}
 		}

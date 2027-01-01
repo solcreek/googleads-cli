@@ -102,7 +102,7 @@ func items(t *testing.T, r result) []map[string]any {
 }
 
 var commands = [][]string{{"campaign", "list"}, {"report"}, {"search-terms"}, {"query", "SELECT customer.id FROM customer"},
-	{"recommendation", "list"}, {"keyword-ideas", "--url", "https://example.com"}}
+	{"recommendation", "list"}, {"keyword-ideas", "--url", "https://example.com"}, {"keyword-volumes", "--keyword", "shoes"}}
 
 func TestHelp(t *testing.T) {
 	t.Parallel()
@@ -142,6 +142,9 @@ func TestUsageErrors(t *testing.T) {
 		{"recommendation", "list", "--type", "KEYWORD') OR"}, {"recommendation", "list", "--type", ""}, {"recommendation", "nope"},
 		{"keyword-ideas"}, {"keyword-ideas", "--url", "example.com"}, {"keyword-ideas", "--url", "ftp://example.com"}, {"keyword-ideas", "--url", "https://"},
 		{"keyword-ideas", "--keyword", " "}, {"keyword-ideas", "--keyword", "shoes", "--keyword", "a\x07"},
+		{"keyword-volumes"}, {"keyword-volumes", "--keyword", ""}, {"keyword-volumes", "--keyword", "shoes", "--country", "usa"},
+		{"keyword-volumes", "--keyword", "shoes", "--country", "U' "}, {"keyword-volumes", "--keyword", "shoes", "--language", "en' OR"},
+		{"keyword-ideas", "--keyword", "shoes", "--language", "zh-TW"}, {"access", "extra"}, {"access", "--zz"},
 	}
 	for _, c := range commands {
 		cases = append(cases, append(slices.Clone(c), "--zz"), append(slices.Clone(c), "extra"),
@@ -391,6 +394,7 @@ func TestFailures(t *testing.T) {
 	}{
 		"INVALID_QUERY":    {answer{400, adsError("queryError.UNRECOGNIZED_FIELD")}, exitFailed},
 		"AUTH":             {answer{403, adsError("authorizationError.USER_PERMISSION_DENIED")}, exitAuth},
+		"ACCESS_LEVEL":     {answer{403, adsError(testAccessOnly)}, exitAuth},
 		"RATE_LIMITED":     {answer{429, adsError("quotaError.RESOURCE_EXHAUSTED")}, exitRateLimited},
 		"GOOGLE_ADS_ERROR": {answer{400, adsError("requestError.INVALID_CUSTOMER_ID")}, exitFailed},
 	} {
@@ -412,7 +416,7 @@ func TestFailures(t *testing.T) {
 
 func TestTimeout(t *testing.T) {
 	t.Parallel()
-	for _, args := range [][]string{{"report"}, {"keyword-ideas", "--keyword", "shoes"}} {
+	for _, args := range [][]string{{"report"}, {"keyword-ideas", "--keyword", "shoes"}, {"keyword-volumes", "--keyword", "shoes"}, {"access"}} {
 		release := make(chan struct{})
 		f := newStalled(t, release, make(chan struct{}, 1))
 		r := call{env: []string{"GOOGLEADS_CLI_TEST_ENDPOINT=" + f, "GOOGLE_ADS_CUSTOMER_ID=1234567890"}}.run(t, append(args, "--timeout", "1", "--json")...)
@@ -500,29 +504,162 @@ func TestRecommendationDetails(t *testing.T) {
 	}
 }
 
-func TestKeywordIdeas(t *testing.T) {
+const volumeRows = `{"results":[
+	{"text":"sandals"},
+	{"text":"running shoes","closeVariants":["running shoe"],"%[1]s":{"avgMonthlySearches":"880","competition":"HIGH","lowTopOfPageBidMicros":"240000","highTopOfPageBidMicros":"1450000"}},
+	{"text":"跑鞋","%[1]s":{"avgMonthlySearches":"22200","competition":"LOW"}},
+	{"text":"clogs","%[1]s":{"avgMonthlySearches":"0"}}]}`
+
+var market1 = map[string]answer{
+	"customer":            {body: `{"results":[{"customer":{"currencyCode":"EUR"}}]}`},
+	"geo_target_constant": {body: `{"results":[{"geoTargetConstant":{"resourceName":"geoTargetConstants/2158"}}]}`},
+	"language_constant":   {body: `{"results":[{"languageConstant":{"resourceName":"languageConstants/1018"}}]}`},
+	"ideas":               {body: fmt.Sprintf(volumeRows, "keywordIdeaMetrics")},
+	"volumes":             {body: fmt.Sprintf(volumeRows, "keywordMetrics")},
+}
+
+func TestKeywordPlanner(t *testing.T) {
 	t.Parallel()
-	f := newFake(t, map[string]answer{"ideas": {body: `{"recommendations":[
+	const start = `{"geoTargetConstants":["geoTargetConstants/2158"],`
+	for _, c := range []struct {
+		args         []string
+		method, body string
+	}{
+		{[]string{"keyword-volumes", "--keyword", "a, b", "--keyword", "跑鞋"}, ":generateKeywordHistoricalMetrics",
+			start + `"keywordPlanNetwork":"GOOGLE_SEARCH","keywords":["a, b","跑鞋"],"language":"languageConstants/1018"}`},
+		{[]string{"keyword-ideas", "--keyword", "shoes"}, ":generateKeywordIdeas",
+			start + `"keywordPlanNetwork":"GOOGLE_SEARCH","keywordSeed":{"keywords":["shoes"]},"language":"languageConstants/1018"}`},
+		{[]string{"keyword-ideas", "--url", "https://example.com"}, ":generateKeywordIdeas",
+			start + `"keywordPlanNetwork":"GOOGLE_SEARCH","language":"languageConstants/1018","urlSeed":{"url":"https://example.com"}}`},
+		{[]string{"keyword-ideas", "--url", "https://example.com", "--keyword", "shoes"}, ":generateKeywordIdeas",
+			start + `"keywordAndUrlSeed":{"keywords":["shoes"],"url":"https://example.com"},"keywordPlanNetwork":"GOOGLE_SEARCH","language":"languageConstants/1018"}`},
+	} {
+		f := newFake(t, market1)
+		args := append(c.args, "--country", "TW", "--language", "zh_TW")
+		r := f.run(append(args, "--json", "--limit", "3")...)
+		v, all := decode(t, r.out), items(t, r)
+		if r.code != 0 || v["source"] != "KEYWORD_PLANNER" || v["currency"] != "EUR" || v["total"] != 4.0 || len(all) != 3 {
+			t.Fatalf("%v: exit %d, %q, %q", args, r.code, r.out, r.err)
+		}
+		if k := all[0]; k["keyword"] != "跑鞋" || k["avgMonthlySearches"] != 22200.0 || k["lowTopOfPageBid"] != nil || k["matchType"] != nil || len(k["closeVariants"].([]any)) != 0 {
+			t.Errorf("first: %v", k)
+		}
+		if k := all[1]; k["competition"] != "HIGH" || k["lowTopOfPageBid"] != 0.24 || k["highTopOfPageBid"] != 1.45 || k["closeVariants"].([]any)[0] != "running shoe" {
+			t.Errorf("second: %v", k)
+		}
+		if all[2]["keyword"] != "clogs" {
+			t.Errorf("no searches come before no number: %v", all[2])
+		}
+		sent := f.asked()
+		if last := sent[len(sent)-1]; last.path != "/v26/customers/1234567890"+c.method || last.body != c.body || !strings.Contains(r.out, `"request":`+c.body) {
+			t.Errorf("unexpected request: %+v", last)
+		}
+		if sent[0].query != countryQuery("TW") || sent[1].query != languageQuery("zh_TW") {
+			t.Errorf("unexpected queries: %q, %q", sent[0].query, sent[1].query)
+		}
+		want := "SEARCHES A MONTH  COMPETITION  LOW BID (EUR)  HIGH BID (EUR)  KEYWORD\n" +
+			"          22,200  LOW                      -               -  跑鞋\n" +
+			"             880  HIGH                  0.24            1.45  running shoes\n" +
+			"               0  -                        -               -  clogs\n" +
+			"               -  -                        -               -  sandals\n"
+		if r := f.run(args...); r.out != want {
+			t.Errorf("got:\n%s\nwant:\n%s", r.out, want)
+		}
+	}
+}
+
+func TestKeywordsEverywhere(t *testing.T) {
+	t.Parallel()
+	f := newFake(t, nil)
+	f.run("keyword-volumes", "--keyword", "shoes")
+	if sent := f.asked(); len(sent) != 2 || sent[1].body != `{"keywordPlanNetwork":"GOOGLE_SEARCH","keywords":["shoes"]}` {
+		t.Errorf("unexpected requests: %+v", sent)
+	}
+}
+
+func TestUnknownMarket(t *testing.T) {
+	t.Parallel()
+	refused := answer{403, adsError("authorizationError.USER_PERMISSION_DENIED")}
+	for flag, c := range map[string]struct{ resource, value string }{"--country": {"geo_target_constant", "ZZ"}, "--language": {"language_constant", "zz"}} {
+		args := []string{"keyword-volumes", "--keyword", "shoes", flag, c.value, "--json"}
+		if r := newFake(t, nil).run(args...); r.code != exitUsage || !strings.Contains(r.err, "with the code "+c.value) {
+			t.Errorf("%s: exit %d, %q", flag, r.code, r.err)
+		}
+		if r := newFake(t, map[string]answer{c.resource: refused}).run(args...); r.code != exitAuth {
+			t.Errorf("%s refused: exit %d, %q", flag, r.code, r.err)
+		}
+	}
+}
+
+// TestKeywordIdeasWithExplorerAccess: Google refuses its keyword planner, and the
+// ideas come from its recommendations.
+func TestKeywordIdeasWithExplorerAccess(t *testing.T) {
+	t.Parallel()
+	explorer := answer{403, adsError(explorerAccessOnly)}
+	f := newFake(t, map[string]answer{"ideas": explorer, "volumes": explorer, "recommended": {body: `{"recommendations":[
 		{"type":"KEYWORD","keywordRecommendation":{"keyword":{"text":"跑鞋 推薦","matchType":"BROAD"}}},
-		{"type":"KEYWORD","keywordRecommendation":{"keyword":{"text":"sneakers","matchType":"BROAD"}}}]}`}})
-	r := f.run("keyword-ideas", "--url", "https://example.com/shoes", "--keyword", "running shoes", "--keyword", "a, b", "--json", "--limit", "1")
+		{"type":"KEYWORD","keywordRecommendation":{"keyword":{"text":"sneakers","matchType":"BROAD"}}}]}`},
+		"geo_target_constant": market1["geo_target_constant"], "language_constant": market1["language_constant"]})
+	r := f.run("keyword-ideas", "--url", "https://example.com/shoes", "--keyword", "running shoes", "--keyword", "a, b", "--country", "TW", "--language", "zh_TW", "--json", "--limit", "1")
 	v, all := decode(t, r.out), items(t, r)
-	if r.code != 0 || len(all) != 1 || all[0]["keyword"] != "跑鞋 推薦" || all[0]["matchType"] != "BROAD" || v["total"] != 2.0 || v["customerId"] != "1234567890" {
-		t.Errorf("exit %d, %q", r.code, r.out)
+	if r.code != 0 || v["source"] != "RECOMMENDATIONS" || v["total"] != 2.0 || len(all) != 1 || !strings.Contains(r.err, "Basic access") {
+		t.Fatalf("exit %d, %q, %q", r.code, r.out, r.err)
 	}
-	const body = `{"advertisingChannelType":"SEARCH","recommendationTypes":["KEYWORD"],"seedInfo":{"keywordSeeds":["running shoes","a, b"],"urlSeed":"https://example.com/shoes"}}`
-	if got := f.asked()[0]; got.path != "/v26/customers/1234567890/recommendations:generate" || got.body != body {
-		t.Errorf("unexpected request: %+v", got)
+	if k := all[0]; k["keyword"] != "跑鞋 推薦" || k["matchType"] != "BROAD" || k["avgMonthlySearches"] != nil || k["closeVariants"] == nil {
+		t.Errorf("unexpected idea: %v", k)
 	}
-	if !strings.Contains(r.out, `"request":`+body) {
-		t.Errorf("the request is not in %q", r.out)
+	const body = `{"advertisingChannelType":"SEARCH","countryCodes":["TW"],"languageCodes":["zh_TW"],"recommendationTypes":["KEYWORD"],` +
+		`"seedInfo":{"keywordSeeds":["running shoes","a, b"],"urlSeed":"https://example.com/shoes"}}`
+	sent := f.asked()
+	if last := sent[len(sent)-1]; last.path != "/v26/customers/1234567890/recommendations:generate" || last.body != body || !strings.Contains(r.out, `"request":`+body) {
+		t.Errorf("unexpected request: %+v", last)
 	}
 	want := "MATCH TYPE  KEYWORD\nBROAD       跑鞋 推薦\nBROAD       sneakers\n"
 	if r := f.run("keyword-ideas", "--url", "https://example.com"); r.out != want {
 		t.Errorf("got:\n%s\nwant:\n%s", r.out, want)
 	}
-	if got := f.asked()[1].body; strings.Contains(got, "keywordSeeds") {
+	sent = f.asked()
+	if got := sent[len(sent)-1].body; got != `{"advertisingChannelType":"SEARCH","recommendationTypes":["KEYWORD"],"seedInfo":{"urlSeed":"https://example.com"}}` {
 		t.Errorf("sent %s", got)
+	}
+	if r := f.run("keyword-volumes", "--keyword", "shoes", "--json"); r.code != exitAuth || decode(t, r.out)["code"] != "ACCESS_LEVEL" || !strings.Contains(r.err, "Apply for Basic access") {
+		t.Errorf("volumes: exit %d, %q", r.code, r.err)
+	}
+	busy := newFake(t, map[string]answer{"ideas": {429, adsError("quotaError.RESOURCE_EXHAUSTED")}})
+	if r := busy.run("keyword-ideas", "--keyword", "shoes", "--json"); r.code != exitRateLimited || len(busy.asked()) != 2 {
+		t.Errorf("another refusal: exit %d, %q after %d requests", r.code, r.out, len(busy.asked()))
+	}
+	refused := newFake(t, map[string]answer{"ideas": explorer, "recommended": {403, adsError("authorizationError.USER_PERMISSION_DENIED")}})
+	if r := refused.run("keyword-ideas", "--keyword", "shoes", "--json"); r.code != exitAuth {
+		t.Errorf("refused twice: exit %d, %q", r.code, r.out)
+	}
+}
+
+func TestAccess(t *testing.T) {
+	t.Parallel()
+	account := func(test string) answer {
+		return answer{body: `{"results":[{"customer":{"testAccount":` + test + `}}]}`}
+	}
+	for want, answers := range map[string]map[string]answer{
+		"TEST":              {"customer": {403, adsError(testAccessOnly)}},
+		"EXPLORER":          {"customer": account("false"), "volumes": {403, adsError(explorerAccessOnly)}},
+		"BASIC_OR_STANDARD": {"customer": account("false")},
+		"UNKNOWN":           {"customer": account("true"), "volumes": {403, adsError(explorerAccessOnly)}},
+	} {
+		f := newFake(t, answers)
+		r := f.run("access", "--json")
+		if v := decode(t, r.out); r.code != 0 || v["level"] != want || v["detail"] != levels[want] || v["customerId"] != "1234567890" {
+			t.Errorf("%s: exit %d, %q, %q", want, r.code, r.out, r.err)
+		}
+		if r := f.run("access"); r.out != want+": "+levels[want]+"\n" {
+			t.Errorf("%s: %q", want, r.out)
+		}
+	}
+	busy := answer{429, adsError("quotaError.RESOURCE_EXHAUSTED")}
+	for _, answers := range []map[string]answer{{"customer": busy}, {"volumes": busy}} {
+		if r := newFake(t, answers).run("access", "--json"); r.code != exitRateLimited || decode(t, r.out)["code"] != "RATE_LIMITED" {
+			t.Errorf("exit %d, %q", r.code, r.out)
+		}
 	}
 }
 
@@ -540,7 +677,7 @@ func TestNothingFound(t *testing.T) {
 func TestEveryCommandReportsARefusal(t *testing.T) {
 	t.Parallel()
 	refused := answer{403, adsError("authorizationError.USER_PERMISSION_DENIED")}
-	f := newFake(t, map[string]answer{"customer": refused, "campaign": refused, termView: refused, smartTermView: refused, "ideas": refused})
+	f := newFake(t, map[string]answer{"ideas": refused, "volumes": refused, "customer": refused, "campaign": refused, termView: refused, smartTermView: refused})
 	for _, c := range commands {
 		if r := f.run(append(slices.Clone(c), "--json")...); r.code != exitAuth || decode(t, r.out)["code"] != "AUTH" {
 			t.Errorf("%v: exit %d, %q", c, r.code, r.out)
@@ -575,7 +712,8 @@ func TestInterruption(t *testing.T) {
 func TestBuiltInQueriesMatchTheReference(t *testing.T) {
 	t.Parallel()
 	period := dateRange{During: "TODAY"}
-	queries := append(termQueries(period), campaignQuery([]string{"enabled"}), scoreQuery, recommendationQuery("KEYWORD", false))
+	queries := append(termQueries(period), campaignQuery([]string{"enabled"}), scoreQuery, recommendationQuery("KEYWORD", false),
+		countryQuery("US"), languageQuery("en"), currencyQuery, testAccountQuery)
 	for mask := 1; mask < 1<<len(dimensions); mask++ {
 		var by []string
 		for i, d := range dimensions {
@@ -652,7 +790,8 @@ func TestDescribe(t *testing.T) {
 	common := []string{"customer-id", "help", "impersonate", "json", "limit", "login-customer-id", "timeout"}
 	for path, own := range map[string][]string{
 		"campaign list": {"status"}, "report": {"by", "during", "since", "until"}, "search-terms": {"during", "since", "until"}, "query": nil,
-		"recommendation list": {"dismissed", "type"}, "keyword-ideas": {"keyword", "url"},
+		"recommendation list": {"dismissed", "type"}, "keyword-ideas": {"country", "keyword", "language", "url"},
+		"keyword-volumes": {"country", "keyword", "language"},
 	} {
 		want := append(slices.Clone(common), own...)
 		slices.Sort(want)

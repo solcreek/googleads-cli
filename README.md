@@ -38,7 +38,9 @@ googleads-cli report --by network --during LAST_7_DAYS
 googleads-cli report --by campaign,date --since 2026-01-01 --until 2026-01-31 --limit 0 --json
 googleads-cli search-terms --limit 20
 googleads-cli recommendation list
-googleads-cli keyword-ideas --url https://example.com
+googleads-cli keyword-ideas --url https://example.com --country US --language en
+googleads-cli keyword-volumes --keyword "running shoes" --keyword sneakers --country US
+googleads-cli access
 googleads-cli query "SELECT campaign.id, campaign.name FROM campaign"
 googleads-cli query - --json < query.gaql
 ```
@@ -54,8 +56,24 @@ googleads-cli query - --json < query.gaql
 - `recommendation list` has Google's own advice and estimates, in whole weeks. Google
   often advises to spend more; nothing here applies any of it.
 
-A query costs one operation of the daily quota however many rows it returns;
-`search-terms` sends three and `recommendation list` two. Explorer access has 2,880 a day.
+- Keyword volumes are Google's, rounded, and it merges keywords that it takes for the
+  same. Bids are what reached the top of the page, not what you would pay.
+
+### Access levels
+
+| Level | Operations a day | What works |
+| --- | --- | --- |
+| Test | 15,000 | test accounts only |
+| Explorer | 2,880 | everything but `keyword-volumes`; `keyword-ideas` comes without volumes |
+| Basic | 15,000 | everything |
+| Standard | unlimited | everything |
+
+`googleads-cli access` tells the level, from which requests Google refuses. Basic and
+Standard access answer alike, so it cannot tell those two apart.
+
+A query costs one operation however many rows it returns; `search-terms` sends three and
+`recommendation list` two. Google takes one request a second from `keyword-ideas` and
+`keyword-volumes`, for each account.
 
 [AGENTS.md](AGENTS.md) is the context to give an agent.
 
