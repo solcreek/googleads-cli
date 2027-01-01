@@ -140,7 +140,7 @@ func TestUsageErrors(t *testing.T) {
 		{"report", "--customer-id", "123"}, {"report", "--customer-id", "1234567890/x"}, {"report", "--login-customer-id", "12-34567890"},
 		{"report", "--impersonate", "a/b@example.com"}, {"report", "--timeout", "1.5"}, {"search-terms", "--since", "x"}, {"report", "--limit", "99999999999999999999"},
 		{"recommendation", "list", "--type", "KEYWORD') OR"}, {"recommendation", "list", "--type", ""}, {"recommendation", "nope"},
-		{"keyword-ideas"}, {"keyword-ideas", "--url", "example.com"}, {"keyword-ideas", "--url", "ftp://example.com"}, {"keyword-ideas", "--url", "https://"},
+		{"keyword-ideas"}, {"keyword-ideas", "--url", "example.com"}, {"keyword-ideas", "--url", "ftp://example.com"}, {"keyword-ideas", "--url", "https://"}, {"keyword-ideas", "--url", "https://:443"},
 		{"keyword-ideas", "--keyword", " "}, {"keyword-ideas", "--keyword", "shoes", "--keyword", "a\x07"},
 		{"keyword-volumes"}, {"keyword-volumes", "--keyword", ""}, {"keyword-volumes", "--keyword", "shoes", "--country", "usa"},
 		{"keyword-volumes", "--keyword", "shoes", "--country", "U' "}, {"keyword-volumes", "--keyword", "shoes", "--language", "en' OR"},
@@ -571,8 +571,8 @@ func TestKeywordPlanner(t *testing.T) {
 func TestKeywordsEverywhere(t *testing.T) {
 	t.Parallel()
 	f := newFake(t, nil)
-	f.run("keyword-volumes", "--keyword", "shoes")
-	if sent := f.asked(); len(sent) != 2 || sent[1].body != `{"keywordPlanNetwork":"GOOGLE_SEARCH","keywords":["shoes"]}` {
+	f.run("keyword-volumes", "--keyword", "shoes", "--customer-id", "999-999-9999")
+	if sent := f.asked(); len(sent) != 2 || sent[1].path != "/v26/customers/9999999999:generateKeywordHistoricalMetrics" || sent[1].body != `{"keywordPlanNetwork":"GOOGLE_SEARCH","keywords":["shoes"]}` {
 		t.Errorf("unexpected requests: %+v", sent)
 	}
 }
@@ -582,7 +582,7 @@ func TestUnknownMarket(t *testing.T) {
 	refused := answer{403, adsError("authorizationError.USER_PERMISSION_DENIED")}
 	for flag, c := range map[string]struct{ resource, value string }{"--country": {"geo_target_constant", "ZZ"}, "--language": {"language_constant", "zz"}} {
 		args := []string{"keyword-volumes", "--keyword", "shoes", flag, c.value, "--json"}
-		if r := newFake(t, nil).run(args...); r.code != exitUsage || !strings.Contains(r.err, "with the code "+c.value) {
+		if r := newFake(t, nil).run(args...); r.code != exitUsage || !strings.Contains(r.err, "has the code "+c.value) {
 			t.Errorf("%s: exit %d, %q", flag, r.code, r.err)
 		}
 		if r := newFake(t, map[string]answer{c.resource: refused}).run(args...); r.code != exitAuth {

@@ -42,6 +42,8 @@ var methods = map[string]string{
 	":generateKeywordHistoricalMetrics": "volumes",
 }
 
+var customerPath = regexp.MustCompile(`^/v[0-9]+/customers/[0-9]+`)
+
 var queryPattern = regexp.MustCompile(`(?is)^SELECT (.+?) FROM (\w+)(.*)$`)
 
 func newFake(t *testing.T, answers map[string]answer) *fakeAds {
@@ -65,7 +67,7 @@ func (f *fakeAds) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.requests = append(f.requests, request{r.URL.Path, r.Header.Get("login-customer-id"), r.Header.Get("User-Agent"), in.Query, string(b)})
 	f.mu.Unlock()
-	_, method, _ := strings.Cut(r.URL.Path, "/customers/1234567890")
+	method := customerPath.ReplaceAllString(r.URL.Path, "")
 	a, ok := f.answers[methods[method]]
 	if methods[method] == "" {
 		m := queryPattern.FindStringSubmatch(in.Query)

@@ -71,7 +71,7 @@ func (m *market) request(s session) (googleads.Object, *string, error) {
 			return nil, nil, err
 		}
 		if len(rows) == 0 {
-			return nil, nil, usageError{fmt.Errorf("Google knows no country with the code %s", m.country)}
+			return nil, nil, usageError{fmt.Errorf("no country has the code %s", m.country)}
 		}
 		in["geoTargetConstants"] = []string{rows[0].Text("geo_target_constant.resource_name")}
 	}
@@ -81,7 +81,7 @@ func (m *market) request(s session) (googleads.Object, *string, error) {
 			return nil, nil, err
 		}
 		if len(rows) == 0 {
-			return nil, nil, usageError{fmt.Errorf("Google knows no language with the code %s", m.language)}
+			return nil, nil, usageError{fmt.Errorf("no language has the code %s", m.language)}
 		}
 		in["language"] = rows[0].Text("language_constant.resource_name")
 	}
@@ -269,7 +269,7 @@ func checkSite(site string) error {
 		return nil
 	}
 	u, err := url.Parse(site)
-	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" {
 		return fmt.Errorf("--url takes an address such as https://example.com, got %q", site)
 	}
 	return nil
