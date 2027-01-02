@@ -56,6 +56,16 @@ func countryQuery(code string) string {
 		"' AND geo_target_constant.parent_geo_target IS NULL AND geo_target_constant.status = 'ENABLED'"
 }
 
+// country is the resource name of the country with a code, or "" when Google
+// knows none.
+func (s session) country(code string) (string, error) {
+	rows, err := s.search(countryQuery(code))
+	if err != nil || len(rows) == 0 {
+		return "", err
+	}
+	return rows[0].Text("geo_target_constant.resource_name"), nil
+}
+
 func languageQuery(code string) string {
 	return "SELECT language_constant.resource_name FROM language_constant WHERE language_constant.code = '" + code +
 		"' AND language_constant.targetable = TRUE"
@@ -66,14 +76,14 @@ func languageQuery(code string) string {
 func (m *market) request(s session) (googleads.Object, *string, error) {
 	in := googleads.Object{"keywordPlanNetwork": "GOOGLE_SEARCH"}
 	if m.country != "" {
-		rows, err := s.search(countryQuery(m.country))
+		country, err := s.country(m.country)
 		if err != nil {
 			return nil, nil, err
 		}
-		if len(rows) == 0 {
+		if country == "" {
 			return nil, nil, usageError{fmt.Errorf("no country has the code %s", m.country)}
 		}
-		in["geoTargetConstants"] = []string{rows[0].Text("geo_target_constant.resource_name")}
+		in["geoTargetConstants"] = []string{country}
 	}
 	if m.language != "" {
 		rows, err := s.search(languageQuery(m.language))

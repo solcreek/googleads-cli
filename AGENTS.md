@@ -5,7 +5,11 @@
 `googleads-cli describe` prints every command, flag, exit code and error code as
 JSON; read it before guessing a flag. Always pass `--json`.
 
-- Mutating: none. Every command only reads.
+- Mutating: `campaign create`. Run it with `--dry-run` first, show the person what it prints,
+  and pass `--yes` only after they agree: it can lead to spending their money. What it
+  creates is paused, and enabling it is up to them.
+- `changed: false` from `campaign create`: a campaign of that name exists. It was not
+  compared with the file.
 - Exit codes: 0 ok, 1 failed (read `error` and `code`), 2 usage (fix the
   invocation; do not retry as is), 3 partial (results plus `problems`), 5 auth
   (sign in, or get access to the account), 6 rate-limited (the daily quota may be
@@ -35,11 +39,14 @@ JSON; read it before guessing a flag. Always pass `--json`.
 - `github.com/solcreek/terraform-provider-googleads/googleads` is the only code
   that talks to Google. Fix sign-in, retries and error texts there.
 - The fields of `--json` are an API: add to them, never rename or remove one.
-- A command that changes something, when there is one, takes exactly one of
-  `--dry-run` and `--yes`, never prompts, and has `"mutates": true` in `describe`.
+- A command that changes something takes exactly one of `--dry-run` and `--yes`, never
+  prompts, and has `"mutates": true` in `describe`. It sets `write` on its `account` only
+  for `--yes`: every other session is read-only.
+- No command creates anything that spends at once.
 - The tests run the real binary against `fakeAds` (`fake_test.go`), which refuses
-  to send an answer that Google would not. Do not claim that something works
-  against Google from them: run it against an account, read-only.
+  to send an answer that Google would not, and to take a field that Google does not
+  list. Do not claim that something works against Google from them: run it against an
+  account, reading or with `--dry-run`.
 - `GOOGLEADS_CLI_TEST_ENDPOINT` works only in the tests' build. Keep it so: in a
   release it could send somebody's requests elsewhere.
 - Run `make lint cover` before a commit.

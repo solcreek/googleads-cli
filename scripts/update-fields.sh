@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Regenerates testdata/fields.json: which fields Google says a query can select
-# from each resource that the commands read, and their types. The tests check
-# every built-in query and every made-up answer against it.
+# from each resource that the commands read or create, and their types. The tests
+# check every built-in query, every created object and every made-up answer against it.
 #
 #   scripts/update-fields.sh v26
 #
@@ -9,7 +9,7 @@
 set -euo pipefail
 
 version="${1:?usage: $0 v26}"
-resources=(customer campaign campaign_budget ad_group campaign_search_term_view smart_campaign_search_term_view recommendation geo_target_constant language_constant)
+resources=(customer campaign campaign_budget ad_group campaign_search_term_view smart_campaign_search_term_view recommendation geo_target_constant language_constant campaign_criterion ad_group_criterion ad_group_ad asset campaign_asset)
 
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)

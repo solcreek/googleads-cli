@@ -2,7 +2,8 @@
 
 Reads Google Ads accounts from a shell or an AI agent: campaigns, performance,
 search terms and any GAQL query, with `--json` on every command and a `describe`
-command that prints the whole surface as JSON. It changes nothing.
+command that prints the whole surface as JSON. It can also create a Search campaign
+from a file, always paused. Nothing else in it changes an account.
 
 An independent project, not affiliated with, endorsed by, or supported by Google.
 
@@ -17,7 +18,8 @@ go install github.com/solcreek/googleads-cli@latest   # needs Go 1.26 or later
 There is no developer token: since September 2026, access belongs to the Google
 Cloud project of the credentials. That project needs the Google Ads API enabled,
 and the user or service account needs access to the Google Ads account (Admin >
-Access and security; read-only is enough).
+Access and security; read-only is enough, except for `campaign create`, which takes
+Standard access).
 
 ```sh
 gcloud auth application-default login
@@ -41,6 +43,7 @@ googleads-cli recommendation list
 googleads-cli keyword-ideas --url https://example.com --country US --language en
 googleads-cli keyword-volumes --keyword "running shoes" --keyword sneakers --country US
 googleads-cli access
+googleads-cli campaign create shoes.json --dry-run
 googleads-cli query "SELECT campaign.id, campaign.name FROM campaign"
 googleads-cli query - --json < query.gaql
 ```
@@ -55,9 +58,29 @@ googleads-cli query - --json < query.gaql
   and not 0.
 - `recommendation list` has Google's own advice and estimates, in whole weeks. Google
   often advises to spend more; nothing here applies any of it.
-
 - Keyword volumes are Google's, rounded, and it merges keywords that it takes for the
   same. Bids are what reached the top of the page, not what you would pay.
+
+### Create a campaign
+
+`googleads-cli campaign create --help` prints a whole file to start from. A file holds one
+Search campaign: its budget, countries, keywords, sitelinks, ad groups and ads.
+
+```sh
+googleads-cli campaign create shoes.json --dry-run   # Google checks all of it, and creates nothing
+googleads-cli campaign create shoes.json --yes       # creates it, paused
+```
+
+- Google makes the whole campaign or nothing, in one request.
+- It is always created paused, and no command here enables it: a person does, in Google Ads.
+- `--dry-run` sends the same campaign to Google, which also checks most of its policies on
+  the texts. Google reviews the ads again once they exist.
+- A mistake is named by its place in the file, such as `adGroups[0].ads[0]`.
+- When a campaign of the same name exists, nothing is created (`"changed": false`), so a run
+  can be repeated after a timeout. The file is not compared with that campaign, and a later
+  change to the file does not reach it.
+- Ads show only to people who are in the countries, and not on the Display Network. Google's
+  own default is wider.
 
 ### Access levels
 

@@ -32,6 +32,9 @@ type answer struct {
 	body   string
 }
 
+// stalled is the status of an answer that never comes.
+const stalled = -1
+
 type request struct {
 	path, login, agent, query, body string
 }
@@ -40,6 +43,7 @@ var methods = map[string]string{
 	"/recommendations:generate":         "recommended",
 	":generateKeywordIdeas":             "ideas",
 	":generateKeywordHistoricalMetrics": "volumes",
+	"/googleAds:mutate":                 "mutate",
 }
 
 var customerPath = regexp.MustCompile(`^/v[0-9]+/customers/[0-9]+`)
@@ -77,8 +81,17 @@ func (f *fakeAds) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		a, ok = f.answers[m[2]]
 	}
+	if methods[method] == "mutate" {
+		if made := f.mutate(b); !ok {
+			a, ok = answer{body: made}, true
+		}
+	}
 	if !ok {
 		a = answer{body: `{}`}
+	}
+	if a.status == stalled {
+		<-r.Context().Done()
+		return
 	}
 	if a.status != 0 {
 		w.WriteHeader(a.status)
@@ -90,6 +103,46 @@ func (f *fakeAds) asked() []request {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Clone(f.requests)
+}
+
+var temporaryName = regexp.MustCompile(`^customers/[0-9]+/[A-Za-z]+/-[0-9]+$`)
+
+// mutate answers as Google does: nothing for a check alone, or else the name of
+// each new object. It fails the test when an object has a field that Google does
+// not list, or refers to one that the request has not created yet.
+func (f *fakeAds) mutate(body []byte) string {
+	var in struct {
+		MutateOperations []map[string]struct{ Create map[string]any }
+		ValidateOnly     bool
+	}
+	if err := json.Unmarshal(body, &in); err != nil {
+		f.t.Error(err)
+	}
+	known := map[string]bool{}
+	var names []string
+	for i, operation := range in.MutateOperations {
+		for kind, o := range operation {
+			kind = strings.TrimSuffix(kind, "Operation")
+			object, _ := json.Marshal(map[string]any{"results": []any{map[string]any{kind: o.Create}}})
+			checkAnswer(f.t, snake(kind), string(object))
+			for field, v := range o.Create {
+				if s, _ := v.(string); field != "resourceName" && temporaryName.MatchString(s) && !known[s] {
+					f.t.Errorf("operation %d refers to %s before it exists", i, s)
+				}
+			}
+			if own, _ := o.Create["resourceName"].(string); own != "" {
+				if known[own] {
+					f.t.Errorf("operation %d takes the name %s again", i, own)
+				}
+				known[own] = true
+			}
+			names = append(names, fmt.Sprintf(`{"%sResult":{"resourceName":"customers/1234567890/%ss/%d"}}`, kind, kind, 100+i))
+		}
+	}
+	if in.ValidateOnly {
+		return `{}`
+	}
+	return `{"mutateOperationResponses":[` + strings.Join(names, ",") + `]}`
 }
 
 func adsError(code string) string {

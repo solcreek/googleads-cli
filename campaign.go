@@ -32,7 +32,7 @@ func campaignQuery(statuses []string) string {
 func newCampaign() *cobra.Command {
 	group := &cobra.Command{
 		Use:     "campaign",
-		Short:   "Read campaigns",
+		Short:   "Read and create campaigns",
 		Example: "  " + name + " campaign list",
 		Args:    usageArgs(cobra.NoArgs),
 		RunE:    func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
@@ -83,7 +83,7 @@ func newCampaign() *cobra.Command {
 			return nil
 		})
 	}
-	group.AddCommand(list)
+	group.AddCommand(list, newCampaignCreate())
 	return group
 }
 
