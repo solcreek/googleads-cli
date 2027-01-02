@@ -29,8 +29,8 @@ github.com/googleapis/gax-go/v2 v2.27.1/go.mod h1:pOEcLAqFkNzvxW2TbbXzRoOc7BFAoD
 github.com/inconshreveable/mousetrap v1.1.0 h1:wN+x4NVGpMsO7ErUn/mUI3vEoE6Jt13X2s0bqwp9tc8=
 github.com/inconshreveable/mousetrap v1.1.0/go.mod h1:vpF70FUmC8bwa3OWnCshd2FqLfsEA9PFc4w1p2J65bw=
 github.com/russross/blackfriday/v2 v2.1.0/go.mod h1:+Rmxgy9KzJVeS9/2gXHxylqXiyQDYRxCVz55jmeOWTM=
-github.com/solcreek/terraform-provider-googleads v0.1.1-0.20270102031042-b5b9f92cbfcb h1:DWEXHa67MQMk66AbNWe2hLGfYmYvc0/7lanJ5O0w/Sg=
-github.com/solcreek/terraform-provider-googleads v0.1.1-0.20270102031042-b5b9f92cbfcb/go.mod h1:R9YZ6s7cZZY9abB1sMO8ghqtwJSEHI1qOSi3cvb8K4k=
+github.com/solcreek/terraform-provider-googleads v0.1.1-0.20270102064054-e9ef48cad015 h1:87duE81/TrCuc1vwDLcByakJqq8vqIvpYwzse5+kHJ8=
+github.com/solcreek/terraform-provider-googleads v0.1.1-0.20270102064054-e9ef48cad015/go.mod h1:R9YZ6s7cZZY9abB1sMO8ghqtwJSEHI1qOSi3cvb8K4k=
 github.com/spf13/cobra v1.10.2 h1:DMTTonx5m65Ic0GOoRY2c16WCbHxOOw6xxezuLaBpcU=
 github.com/spf13/cobra v1.10.2/go.mod h1:7C1pvHqHw5A4vrJfjNwvOdzYu0Gml16OCs2GRiTUUS4=
 github.com/spf13/pflag v1.0.9/go.mod h1:McXfInJRrz4CZXVZOBLb0bTZqETkiAhM9Iw0y3An2Bg=
