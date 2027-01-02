@@ -28,12 +28,13 @@ var (
 type account struct {
 	customerID, loginCustomerID, impersonate string
 	timeout                                  wholeNumber
+	write                                    bool // set by a command that is about to change something
 }
 
 func accountFlags(cmd *cobra.Command) *account {
 	a := &account{timeout: wholeNumber{n: 60}}
 	f := cmd.Flags()
-	f.StringVar(&a.customerID, "customer-id", "", "`ID` of the account to read; or GOOGLE_ADS_CUSTOMER_ID")
+	f.StringVar(&a.customerID, "customer-id", "", "`ID` of the account; or GOOGLE_ADS_CUSTOMER_ID")
 	f.StringVar(&a.loginCustomerID, "login-customer-id", "", "`ID` of the manager account that gives access to it; or\nGOOGLE_ADS_LOGIN_CUSTOMER_ID")
 	f.StringVar(&a.impersonate, "impersonate", "", "`EMAIL` of a service account to act as, without a key; or\nGOOGLE_ADS_IMPERSONATE_SERVICE_ACCOUNT")
 	f.Var(&a.timeout, "timeout", "give up after `N` seconds, retries included; 0: never")
@@ -54,7 +55,7 @@ func (a *account) with(fn func(session) error) error {
 		return err
 	}
 	if customer == "" {
-		return usageError{errors.New("no account to read: pass --customer-id, or set GOOGLE_ADS_CUSTOMER_ID")}
+		return usageError{errors.New("no account: pass --customer-id, or set GOOGLE_ADS_CUSTOMER_ID")}
 	}
 	login, err := customerID("--login-customer-id", a.loginCustomerID, "GOOGLE_ADS_LOGIN_CUSTOMER_ID")
 	if err != nil {
@@ -86,7 +87,7 @@ func (a *account) with(fn func(session) error) error {
 		ctx, cancel = context.WithTimeoutCause(ctx, time.Duration(a.timeout.n)*time.Second, timeoutError{late})
 	}
 	defer cancel()
-	cfg := googleads.Config{Auth: auth, CustomerID: customer, LoginCustomerID: login, ReadOnly: true, UserAgent: name + "/" + version}
+	cfg := googleads.Config{Auth: auth, CustomerID: customer, LoginCustomerID: login, ReadOnly: !a.write, UserAgent: name + "/" + version}
 	var client *googleads.Client
 	if endpoint := os.Getenv("GOOGLEADS_CLI_TEST_ENDPOINT"); testBuild != "" && endpoint != "" {
 		client, err = googleads.NewForTesting(ctx, cfg, endpoint)
@@ -145,6 +146,7 @@ var errorCodes = map[string]int{
 	"NETWORK":          exitFailed,
 	"TIMEOUT":          exitFailed,
 	"GOOGLE_ADS_ERROR": exitFailed,
+	"INVALID_FILE":     exitFailed,
 	"FAILED":           exitFailed,
 }
 
@@ -157,6 +159,8 @@ func explain(err error) failure {
 		f.Code, f.Usage = "USAGE", true
 	case errors.As(err, new(timeoutError)):
 		f.Code = "TIMEOUT"
+	case errors.As(err, new(planError)):
+		f.Code = "INVALID_FILE"
 	case errors.As(err, &api):
 		f.RequestID = api.RequestID
 		f.Code = "GOOGLE_ADS_ERROR"

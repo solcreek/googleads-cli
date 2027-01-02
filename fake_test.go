@@ -15,8 +15,9 @@ import (
 	"testing"
 )
 
-// fakeAds answers a query by the resource in its FROM clause, and the methods in
-// methods by their name there. It refuses to answer a query with something that
+// fakeAds answers a query by the resource in its FROM clause, or by that and the
+// country it asks for ("geo_target_constant US"), and the methods in methods by
+// their name there. It refuses to answer a query with something that
 // Google would not send (testdata/fields.json).
 type fakeAds struct {
 	t       *testing.T
@@ -32,6 +33,9 @@ type answer struct {
 	body   string
 }
 
+// stalled is the status of an answer that never comes.
+const stalled = -1
+
 type request struct {
 	path, login, agent, query, body string
 }
@@ -40,9 +44,12 @@ var methods = map[string]string{
 	"/recommendations:generate":         "recommended",
 	":generateKeywordIdeas":             "ideas",
 	":generateKeywordHistoricalMetrics": "volumes",
+	"/googleAds:mutate":                 "mutate",
 }
 
 var customerPath = regexp.MustCompile(`^/v[0-9]+/customers/[0-9]+`)
+
+var countryCode = regexp.MustCompile(`country_code = '([A-Z]+)'`)
 
 var queryPattern = regexp.MustCompile(`(?is)^SELECT (.+?) FROM (\w+)(.*)$`)
 
@@ -51,6 +58,7 @@ func newFake(t *testing.T, answers map[string]answer) *fakeAds {
 	f := &fakeAds{t: t, answers: answers}
 	for from, a := range answers {
 		if a.status == 0 && !slices.Contains(slices.Collect(maps.Values(methods)), from) {
+			from, _, _ = strings.Cut(from, " ")
 			checkAnswer(t, from, a.body)
 		}
 	}
@@ -76,9 +84,21 @@ func (f *fakeAds) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		a, ok = f.answers[m[2]]
+		if code := countryCode.FindStringSubmatch(in.Query); code != nil && !ok {
+			a, ok = f.answers[m[2]+" "+code[1]]
+		}
+	}
+	if methods[method] == "mutate" {
+		if made := f.mutate(b); !ok {
+			a, ok = answer{body: made}, true
+		}
 	}
 	if !ok {
 		a = answer{body: `{}`}
+	}
+	if a.status == stalled {
+		<-r.Context().Done()
+		return
 	}
 	if a.status != 0 {
 		w.WriteHeader(a.status)
@@ -90,6 +110,58 @@ func (f *fakeAds) asked() []request {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Clone(f.requests)
+}
+
+var temporaryName = regexp.MustCompile(`^customers/[0-9]+/[A-Za-z]+/-[0-9]+$`)
+
+// mutate answers as Google does: nothing for a check alone, or else the name of
+// each new object. It fails the test when an object has a field that Google does
+// not list, or refers to one that the request has not created yet.
+func (f *fakeAds) mutate(body []byte) string {
+	var in struct {
+		MutateOperations []map[string]struct{ Create map[string]any }
+		ValidateOnly     bool
+	}
+	if err := json.Unmarshal(body, &in); err != nil {
+		f.t.Error(err)
+	}
+	ids := map[string]string{} // of the new objects, by their temporary names
+	var names []string
+	for i, operation := range in.MutateOperations {
+		for kind, o := range operation {
+			kind = strings.TrimSuffix(kind, "Operation")
+			object, _ := json.Marshal(map[string]any{"results": []any{map[string]any{kind: o.Create}}})
+			checkAnswer(f.t, snake(kind), string(object))
+			for field, v := range o.Create {
+				if s, _ := v.(string); field != "resourceName" && temporaryName.MatchString(s) && ids[s] == "" {
+					f.t.Errorf("operation %d refers to %s before it exists", i, s)
+				}
+			}
+			id := fmt.Sprint(100 + i)
+			if own, _ := o.Create["resourceName"].(string); own != "" {
+				if ids[own] != "" {
+					f.t.Errorf("operation %d takes the name %s again", i, own)
+				}
+				ids[own] = id
+			}
+			of := func(field string) string { s, _ := o.Create[field].(string); return ids[s] }
+			name := map[string]string{
+				"campaignBudget": "campaignBudgets/" + id, "campaign": "campaigns/" + id, "asset": "assets/" + id, "adGroup": "adGroups/" + id,
+				"campaignCriterion": "campaignCriteria/" + of("campaign") + "~" + id,
+				"campaignAsset":     fmt.Sprintf("campaignAssets/%s~%s~%v", of("campaign"), of("asset"), o.Create["fieldType"]),
+				"adGroupCriterion":  "adGroupCriteria/" + of("adGroup") + "~" + id,
+				"adGroupAd":         "adGroupAds/" + of("adGroup") + "~" + id,
+			}[kind]
+			if name == "" {
+				f.t.Errorf("operation %d: no name for a new %s", i, kind)
+			}
+			names = append(names, fmt.Sprintf(`{"%sResult":{"resourceName":"customers/1234567890/%s"}}`, kind, name))
+		}
+	}
+	if in.ValidateOnly {
+		return `{}`
+	}
+	return `{"mutateOperationResponses":[` + strings.Join(names, ",") + `]}`
 }
 
 func adsError(code string) string {

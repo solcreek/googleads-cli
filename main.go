@@ -1,4 +1,4 @@
-// Command googleads-cli reads Google Ads accounts.
+// Command googleads-cli reads Google Ads accounts, and creates campaigns in them.
 package main
 
 import (
@@ -19,7 +19,7 @@ import (
 
 const name = "googleads-cli"
 
-var version = "0.2.0" // set by -ldflags "-X main.version=..." at release
+var version = "0.3.0" // set by -ldflags "-X main.version=..." at release
 
 // Every exit code, in help and in `describe`. Add to it; never reuse one.
 // 4 is busy in our other tools, and nothing here takes a lock.
@@ -45,9 +45,10 @@ var asJSON bool
 func newRoot() *cobra.Command {
 	root := &cobra.Command{
 		Use:   name,
-		Short: "Read Google Ads accounts: campaigns, performance, search terms and any GAQL query",
+		Short: "Read Google Ads accounts, and create paused campaigns",
 		Long: "Read Google Ads accounts: campaigns, performance, search terms and any GAQL query.\n\n" +
-			"It changes nothing. Signing in uses Application Default Credentials\n" +
+			"Only campaign create changes anything, and what it creates is paused.\n\n" +
+			"Signing in uses Application Default Credentials\n" +
 			"(gcloud auth application-default login), acting as the service account\n" +
 			"that --impersonate names, if any, or one of these instead:\n\n" +
 			"  GOOGLE_ADS_ACCESS_TOKEN           an access token\n" +
@@ -176,6 +177,23 @@ func usageArgs(check cobra.PositionalArgs) cobra.PositionalArgs {
 	}
 }
 
+// mutating adds the two flags of a command that changes something.
+func mutating(cmd *cobra.Command) {
+	cmd.Flags().Bool("dry-run", false, "let Google check the change; change nothing")
+	cmd.Flags().Bool("yes", false, "make the change")
+	cmd.Annotations = map[string]string{"mutates": "true"}
+}
+
+// change reports whether this is a dry run. Neither flag, or both, is a usage
+// error: such a command never acts or prompts by default.
+func change(cmd *cobra.Command) (dryRun bool, err error) {
+	dryRun, _ = cmd.Flags().GetBool("dry-run")
+	if yes, _ := cmd.Flags().GetBool("yes"); dryRun == yes {
+		return false, usageError{fmt.Errorf("%s changes things: pass --dry-run to check, or --yes to do it (one of them)", cmd.Name())}
+	}
+	return dryRun, nil
+}
+
 func isTerminal(f *os.File) bool {
 	fi, err := f.Stat()
 	return err == nil && fi.Mode()&os.ModeCharDevice != 0
@@ -251,7 +269,7 @@ func describe(c *cobra.Command) map[string]any {
 		}
 	}
 	d["usage"] = c.UseLine()
-	d["mutates"] = false
+	d["mutates"] = c.Annotations["mutates"] == "true"
 	d["args"] = args
 	d["examples"] = examples
 	return d

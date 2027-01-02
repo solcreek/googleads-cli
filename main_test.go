@@ -106,7 +106,7 @@ var commands = [][]string{{"campaign", "list"}, {"report"}, {"search-terms"}, {"
 
 func TestHelp(t *testing.T) {
 	t.Parallel()
-	cases := [][]string{{}, {"--help"}, {"-h"}, {"help", "report"}, {"campaign"}, {"describe", "-h"}}
+	cases := [][]string{{}, {"--help"}, {"-h"}, {"help", "report"}, {"campaign"}, {"describe", "-h"}, {"campaign", "create", "--help"}}
 	for _, c := range commands {
 		cases = append(cases, append(slices.Clone(c), "--help"))
 	}
@@ -145,6 +145,8 @@ func TestUsageErrors(t *testing.T) {
 		{"keyword-volumes"}, {"keyword-volumes", "--keyword", ""}, {"keyword-volumes", "--keyword", "shoes", "--country", "usa"},
 		{"keyword-volumes", "--keyword", "shoes", "--country", "U' "}, {"keyword-volumes", "--keyword", "shoes", "--language", "en' OR"},
 		{"keyword-ideas", "--keyword", "shoes", "--language", "zh-TW"}, {"access", "extra"}, {"access", "--zz"},
+		{"campaign", "create", "x.json"}, {"campaign", "create", "x.json", "--dry-run", "--yes"}, {"campaign", "create", "--dry-run"},
+		{"campaign", "create", "x.json", "y.json", "--dry-run"}, {"campaign", "create", "", "--dry-run"}, {"campaign", "create", "x.json", "--dry-run", "--zz"},
 	}
 	for _, c := range commands {
 		cases = append(cases, append(slices.Clone(c), "--zz"), append(slices.Clone(c), "extra"),
@@ -713,7 +715,7 @@ func TestBuiltInQueriesMatchTheReference(t *testing.T) {
 	t.Parallel()
 	period := dateRange{During: "TODAY"}
 	queries := append(termQueries(period), campaignQuery([]string{"enabled"}), scoreQuery, recommendationQuery("KEYWORD", false),
-		countryQuery("US"), languageQuery("en"), currencyQuery, testAccountQuery)
+		countryQuery("US"), languageQuery("en"), currencyQuery, testAccountQuery, namedQuery("x"))
 	for mask := 1; mask < 1<<len(dimensions); mask++ {
 		var by []string
 		for i, d := range dimensions {
@@ -768,10 +770,10 @@ func TestDescribe(t *testing.T) {
 					t.Errorf("%v has no %s", c["name"], key)
 				}
 			}
-			if c["mutates"] != false || len(c["examples"].([]any)) == 0 {
-				t.Errorf("%v: mutates %v, examples %v", c["name"], c["mutates"], c["examples"])
-			}
 			path := strings.TrimSpace(prefix + " " + c["name"].(string))
+			if c["mutates"] != (path == "campaign create") || len(c["examples"].([]any)) == 0 {
+				t.Errorf("%s: mutates %v, examples %v", path, c["mutates"], c["examples"])
+			}
 			for _, f := range c["flags"].([]any) {
 				f := f.(map[string]any)
 				seen[path] = append(seen[path], f["name"].(string))
