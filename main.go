@@ -72,7 +72,7 @@ func newRoot() *cobra.Command {
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return usageError{err} })
 	root.SetHelpTemplate(root.HelpTemplate() + "\n" + exitHelp + "\nRun '" + name + " describe' for every command as JSON.\n")
 
-	root.AddCommand(newCampaign(), newReport(), newSearchTerms(), newRecommendation(), newKeywordIdeas(), newQuery(), &cobra.Command{
+	root.AddCommand(newCampaign(), newReport(), newSearchTerms(), newRecommendation(), newKeywordIdeas(), newKeywordVolumes(), newAccess(), newQuery(), &cobra.Command{
 		Use:     "describe",
 		Short:   "Print every command, flag and exit code as JSON",
 		Example: "  " + name + " describe",

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,9 +15,9 @@ import (
 	"testing"
 )
 
-// fakeAds answers a query by the resource in its FROM clause, and a request for
-// keyword ideas with the answer named ideas. It refuses to answer a query with
-// something that Google would not send (testdata/fields.json).
+// fakeAds answers a query by the resource in its FROM clause, and the methods in
+// methods by their name there. It refuses to answer a query with something that
+// Google would not send (testdata/fields.json).
 type fakeAds struct {
 	t       *testing.T
 	answers map[string]answer
@@ -35,13 +36,21 @@ type request struct {
 	path, login, agent, query, body string
 }
 
+var methods = map[string]string{
+	"/recommendations:generate":         "recommended",
+	":generateKeywordIdeas":             "ideas",
+	":generateKeywordHistoricalMetrics": "volumes",
+}
+
+var customerPath = regexp.MustCompile(`^/v[0-9]+/customers/[0-9]+`)
+
 var queryPattern = regexp.MustCompile(`(?is)^SELECT (.+?) FROM (\w+)(.*)$`)
 
 func newFake(t *testing.T, answers map[string]answer) *fakeAds {
 	t.Helper()
 	f := &fakeAds{t: t, answers: answers}
 	for from, a := range answers {
-		if a.status == 0 && from != "ideas" {
+		if a.status == 0 && !slices.Contains(slices.Collect(maps.Values(methods)), from) {
 			checkAnswer(t, from, a.body)
 		}
 	}
@@ -58,8 +67,9 @@ func (f *fakeAds) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.requests = append(f.requests, request{r.URL.Path, r.Header.Get("login-customer-id"), r.Header.Get("User-Agent"), in.Query, string(b)})
 	f.mu.Unlock()
-	a, ok := f.answers["ideas"]
-	if !strings.HasSuffix(r.URL.Path, "/recommendations:generate") {
+	method := customerPath.ReplaceAllString(r.URL.Path, "")
+	a, ok := f.answers[methods[method]]
+	if methods[method] == "" {
 		m := queryPattern.FindStringSubmatch(in.Query)
 		if m == nil {
 			f.t.Errorf("not a query: %q", in.Query)

@@ -1535,6 +1535,28 @@
         "recommendation.upgrade_smart_shopping_campaign_to_performance_max_recommendation": "MESSAGE",
         "recommendation.use_broad_match_keyword_recommendation": "MESSAGE"
       }
+    },
+    "geo_target_constant": {
+      "fields": {
+        "geo_target_constant.canonical_name": "STRING",
+        "geo_target_constant.country_code": "STRING",
+        "geo_target_constant.id": "INT64",
+        "geo_target_constant.name": "STRING",
+        "geo_target_constant.parent_geo_target": "RESOURCE_NAME",
+        "geo_target_constant.require_eu_political_advertising_declaration": "BOOLEAN",
+        "geo_target_constant.resource_name": "RESOURCE_NAME",
+        "geo_target_constant.status": "ENUM",
+        "geo_target_constant.target_type": "STRING"
+      }
+    },
+    "language_constant": {
+      "fields": {
+        "language_constant.code": "STRING",
+        "language_constant.id": "INT64",
+        "language_constant.name": "STRING",
+        "language_constant.resource_name": "RESOURCE_NAME",
+        "language_constant.targetable": "BOOLEAN"
+      }
     }
   }
 }

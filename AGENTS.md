@@ -17,6 +17,10 @@ JSON; read it before guessing a flag. Always pass `--json`.
   terms into anything public, this repository's issues included.
 - Judge results by `allConversions` when the account counts its conversions as
   secondary: `conversions` is 0 then. `null` means that Google does not report it.
+- `code` `ACCESS_LEVEL`: the Google Cloud project's access level does not cover the
+  request. `googleads-cli access` tells the level; only a person can apply for a higher one.
+- Wait a second between two runs of `keyword-ideas` or `keyword-volumes`.
+- `keyword-ideas` has volumes only when its `source` is `KEYWORD_PLANNER`.
 - `recommendation list` and `keyword-ideas` carry Google's advice, not a fact about the
   account. Check it against `report` and `search-terms` before proposing it.
 - `report` has `totals` for every row, also those that `--limit` hides. The
