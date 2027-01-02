@@ -15,8 +15,9 @@ import (
 	"testing"
 )
 
-// fakeAds answers a query by the resource in its FROM clause, and the methods in
-// methods by their name there. It refuses to answer a query with something that
+// fakeAds answers a query by the resource in its FROM clause, or by that and the
+// country it asks for ("geo_target_constant US"), and the methods in methods by
+// their name there. It refuses to answer a query with something that
 // Google would not send (testdata/fields.json).
 type fakeAds struct {
 	t       *testing.T
@@ -48,6 +49,8 @@ var methods = map[string]string{
 
 var customerPath = regexp.MustCompile(`^/v[0-9]+/customers/[0-9]+`)
 
+var countryCode = regexp.MustCompile(`country_code = '([A-Z]+)'`)
+
 var queryPattern = regexp.MustCompile(`(?is)^SELECT (.+?) FROM (\w+)(.*)$`)
 
 func newFake(t *testing.T, answers map[string]answer) *fakeAds {
@@ -55,6 +58,7 @@ func newFake(t *testing.T, answers map[string]answer) *fakeAds {
 	f := &fakeAds{t: t, answers: answers}
 	for from, a := range answers {
 		if a.status == 0 && !slices.Contains(slices.Collect(maps.Values(methods)), from) {
+			from, _, _ = strings.Cut(from, " ")
 			checkAnswer(t, from, a.body)
 		}
 	}
@@ -80,6 +84,9 @@ func (f *fakeAds) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		a, ok = f.answers[m[2]]
+		if code := countryCode.FindStringSubmatch(in.Query); code != nil && !ok {
+			a, ok = f.answers[m[2]+" "+code[1]]
+		}
 	}
 	if methods[method] == "mutate" {
 		if made := f.mutate(b); !ok {
@@ -118,7 +125,7 @@ func (f *fakeAds) mutate(body []byte) string {
 	if err := json.Unmarshal(body, &in); err != nil {
 		f.t.Error(err)
 	}
-	known := map[string]bool{}
+	ids := map[string]string{} // of the new objects, by their temporary names
 	var names []string
 	for i, operation := range in.MutateOperations {
 		for kind, o := range operation {
@@ -126,17 +133,29 @@ func (f *fakeAds) mutate(body []byte) string {
 			object, _ := json.Marshal(map[string]any{"results": []any{map[string]any{kind: o.Create}}})
 			checkAnswer(f.t, snake(kind), string(object))
 			for field, v := range o.Create {
-				if s, _ := v.(string); field != "resourceName" && temporaryName.MatchString(s) && !known[s] {
+				if s, _ := v.(string); field != "resourceName" && temporaryName.MatchString(s) && ids[s] == "" {
 					f.t.Errorf("operation %d refers to %s before it exists", i, s)
 				}
 			}
+			id := fmt.Sprint(100 + i)
 			if own, _ := o.Create["resourceName"].(string); own != "" {
-				if known[own] {
+				if ids[own] != "" {
 					f.t.Errorf("operation %d takes the name %s again", i, own)
 				}
-				known[own] = true
+				ids[own] = id
 			}
-			names = append(names, fmt.Sprintf(`{"%sResult":{"resourceName":"customers/1234567890/%ss/%d"}}`, kind, kind, 100+i))
+			of := func(field string) string { s, _ := o.Create[field].(string); return ids[s] }
+			name := map[string]string{
+				"campaignBudget": "campaignBudgets/" + id, "campaign": "campaigns/" + id, "asset": "assets/" + id, "adGroup": "adGroups/" + id,
+				"campaignCriterion": "campaignCriteria/" + of("campaign") + "~" + id,
+				"campaignAsset":     fmt.Sprintf("campaignAssets/%s~%s~%v", of("campaign"), of("asset"), o.Create["fieldType"]),
+				"adGroupCriterion":  "adGroupCriteria/" + of("adGroup") + "~" + id,
+				"adGroupAd":         "adGroupAds/" + of("adGroup") + "~" + id,
+			}[kind]
+			if name == "" {
+				f.t.Errorf("operation %d: no name for a new %s", i, kind)
+			}
+			names = append(names, fmt.Sprintf(`{"%sResult":{"resourceName":"customers/1234567890/%s"}}`, kind, name))
 		}
 	}
 	if in.ValidateOnly {

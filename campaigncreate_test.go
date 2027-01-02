@@ -40,8 +40,8 @@ const fullRequest = `[
 		"networkSettings": {"targetGoogleSearch": true, "targetSearchNetwork": true, "targetContentNetwork": false},
 		"geoTargetTypeSetting": {"positiveGeoTargetType": "PRESENCE"}, "finalUrlSuffix": "utm_source=google",
 		"containsEuPoliticalAdvertising": "DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING", "targetSpend": {"cpcBidCeilingMicros": "30000000"}}}},
-	{"campaignCriterionOperation": {"create": {"campaign": "customers/1234567890/campaigns/-2", "location": {"geoTargetConstant": "geoTargetConstants/1"}}}},
-	{"campaignCriterionOperation": {"create": {"campaign": "customers/1234567890/campaigns/-2", "location": {"geoTargetConstant": "geoTargetConstants/1"}}}},
+	{"campaignCriterionOperation": {"create": {"campaign": "customers/1234567890/campaigns/-2", "location": {"geoTargetConstant": "geoTargetConstants/2158"}}}},
+	{"campaignCriterionOperation": {"create": {"campaign": "customers/1234567890/campaigns/-2", "location": {"geoTargetConstant": "geoTargetConstants/2840"}}}},
 	{"campaignCriterionOperation": {"create": {"campaign": "customers/1234567890/campaigns/-2", "negative": true, "keyword": {"text": "free", "matchType": "PHRASE"}}}},
 	{"campaignCriterionOperation": {"create": {"campaign": "customers/1234567890/campaigns/-2", "negative": true, "keyword": {"text": "used", "matchType": "BROAD"}}}},
 	{"assetOperation": {"create": {"resourceName": "customers/1234567890/assets/-3", "finalUrls": ["https://example.com/sizes"], "sitelinkAsset": {"linkText": "Size guide"}}}},
@@ -67,8 +67,9 @@ const fullRequest = `[
 // accountAnswers has what campaign create asks before it creates.
 func accountAnswers(more map[string]answer) map[string]answer {
 	all := map[string]answer{
-		"customer":            {body: `{"results":[{"customer":{"currencyCode":"TWD"}}]}`},
-		"geo_target_constant": {body: `{"results":[{"geoTargetConstant":{"resourceName":"geoTargetConstants/1"}}]}`},
+		"customer":               {body: `{"results":[{"customer":{"currencyCode":"TWD"}}]}`},
+		"geo_target_constant TW": {body: `{"results":[{"geoTargetConstant":{"resourceName":"geoTargetConstants/2158"}}]}`},
+		"geo_target_constant US": {body: `{"results":[{"geoTargetConstant":{"resourceName":"geoTargetConstants/2840"}}]}`},
 	}
 	for from, a := range more {
 		all[from] = a
@@ -274,7 +275,7 @@ func TestCampaignCreateRefusesAFile(t *testing.T) {
 			t.Errorf("%s: exit %d, %q", path, r.code, r.err)
 		}
 	}
-	nowhere := newFake(t, accountAnswers(map[string]answer{"geo_target_constant": {body: `{}`}}))
+	nowhere := newFake(t, accountAnswers(map[string]answer{"geo_target_constant US": {body: `{}`}}))
 	refused("no such country", nowhere.create(planExample, "--yes", "--json"), "countries[0]: no country has the code US")
 	if sent := nowhere.mutations(); len(sent) != 0 {
 		t.Errorf("sent %v", sent)
@@ -313,7 +314,7 @@ func TestCampaignCreateRefusedByGoogle(t *testing.T) {
 func TestCampaignCreateFailsOnTheWay(t *testing.T) {
 	t.Parallel()
 	refused := answer{status: 403, body: adsError("authorizationError.ACTION_NOT_PERMITTED")}
-	for _, from := range []string{"customer", "campaign", "geo_target_constant", "mutate"} {
+	for _, from := range []string{"customer", "campaign", "geo_target_constant US", "mutate"} {
 		f := newFake(t, accountAnswers(map[string]answer{from: refused}))
 		if r := f.create(planExample, "--yes", "--json"); r.code != exitAuth || decode(t, r.out)["code"] != "AUTH" {
 			t.Errorf("%s: exit %d, %q", from, r.code, r.out)

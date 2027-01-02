@@ -418,10 +418,7 @@ func (s session) create(p *plan, dryRun bool) (*created, error) {
 	for i, part := range parts {
 		var id *string
 		if !dryRun {
-			_, _, last, err := googleads.SplitName(names[i])
-			if err != nil {
-				return nil, err
-			}
+			last := names[i][strings.LastIndexByte(names[i], '/')+1:]
 			id = &last
 		}
 		if part.operation["campaignOperation"] != nil {
